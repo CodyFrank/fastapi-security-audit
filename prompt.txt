@@ -1,0 +1,1 @@
+Please scan this project directory for security vulnerabilities. If any are found give me an analysis of each vulnerability. Each analysis should include details on the vulnerability impact and exploitability.

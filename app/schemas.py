@@ -22,7 +22,7 @@ class IssueCreate(BaseModel):
 
 
 class IssueUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, max_length=100)
+    title: Optional[str] = Field(default=None, min_length=3, max_length=100)
     description: Optional[str] = Field(
         default=None, min_length=5, max_length=2000)
     priority: Optional[IssuePriority] = None
@@ -35,3 +35,33 @@ class IssueOut(BaseModel):
     description: str
     priority: IssuePriority
     status: IssueStatus
+
+
+# --- Auth -----------------------------------------------------------------
+
+class UserCreate(BaseModel):
+    username: str = Field(
+        min_length=3,
+        max_length=32,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+        description="Alphanumeric, underscore, hyphen only",
+    )
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        description="Plaintext password (hashed server-side with Argon2)",
+    )
+
+
+class UserOut(BaseModel):
+    """Public user representation — NEVER includes hashed_password."""
+    id: str
+    username: str
+    is_admin: bool
+    created_at: str
+
+
+class Token(BaseModel):
+    """OAuth2-compatible token response (RFC 6749 §5.1)."""
+    access_token: str
+    token_type: str = "bearer"
