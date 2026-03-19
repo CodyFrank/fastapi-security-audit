@@ -15,6 +15,11 @@ class IssueStatus(str, Enum):
     closed = "closed"
 
 
+class UserRole(str, Enum):
+    reporter = "reporter"
+    admin = "admin"
+
+
 class IssueCreate(BaseModel):
     title: str = Field(min_length=3, max_length=100)
     description: str = Field(min_length=5, max_length=2000)
@@ -35,3 +40,20 @@ class IssueOut(BaseModel):
     description: str
     priority: IssuePriority
     status: IssueStatus
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserOut(BaseModel):
+    id: str
+    username: str
+    role: UserRole
+    is_active: bool
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str

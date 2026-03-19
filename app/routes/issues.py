@@ -1,25 +1,26 @@
 import uuid
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from app.deps import get_current_user, require_admin
 from app.schemas import IssueCreate, IssueUpdate, IssueOut
-from app.storage import load_data, save_data
+from app.storage import load_issues, update_issues
 
 router = APIRouter(prefix="/api/v1/issues", tags=["Issues"])
 
 
 @router.get("", response_model=list[IssueOut])
-def get_issues():
+def get_issues(current_user=Depends(get_current_user)):
     """Get all issues."""
-    issues = load_data()
+    issues = load_issues()
     return issues
 
 
 @router.get("/{issue_id}", response_model=IssueOut)
-def get_issue(issue_id: str):
+def get_issue(issue_id: str, current_user=Depends(get_current_user)):
     """
     Get single issue by ID
     Raises 404 if issue not found
     """
-    issues = load_data()
+    issues = load_issues()
     for issue in issues:
         if issue["id"] == issue_id:
             return issue
@@ -28,64 +29,71 @@ def get_issue(issue_id: str):
 
 
 @router.post("", response_model=IssueOut, status_code=status.HTTP_201_CREATED)
-def create_issue(payload: IssueCreate):
+def create_issue(payload: IssueCreate, current_user=Depends(get_current_user)):
     """
     Create new issue
     The issue is persisted to data/issues.json
     """
-    issues = load_data()
+    def add_issue(issues):
+        issue = {
+            "id": str(uuid.uuid4()),
+            "title": payload.title,
+            "description": payload.description,
+            "priority": payload.priority.value,
+            "status": "open",
+            "owner_id": current_user["id"],
+        }
+        issues.append(issue)
+        return issue
 
-    issue = {
-        "id": str(uuid.uuid4()),
-        "title": payload.title,
-        "description": payload.description,
-        "priority": payload.priority.value,
-        "status": "open",
-    }
-
-    issues.append(issue)
-    save_data(issues)
-
-    return issue
+    return update_issues(add_issue)
 
 
 @router.put("/{issue_id}", response_model=IssueOut)
-def update_issue(issue_id: str, payload: IssueUpdate):
+def update_issue(issue_id: str, payload: IssueUpdate, current_user=Depends(get_current_user)):
     """Update an existing issue by ID."""
-    issues = load_data()
 
-    for issue in issues:
-        if issue["id"] == issue_id:
-            if payload.title is not None:
-                issue["title"] = payload.title
-            if payload.description is not None:
-                issue["description"] = payload.description
-            if payload.priority is not None:
-                issue["priority"] = payload.priority.value
-            if payload.status is not None:
-                issue["status"] = payload.status.value
+    def apply_update(issues):
+        for issue in issues:
+            if issue["id"] == issue_id:
+                if current_user["role"] != "admin" and issue.get("owner_id") != current_user["id"]:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Not enough permissions to modify this issue",
+                    )
 
-            save_data(issues)
-            return issue
+                if payload.title is not None:
+                    issue["title"] = payload.title
+                if payload.description is not None:
+                    issue["description"] = payload.description
+                if payload.priority is not None:
+                    issue["priority"] = payload.priority.value
+                if payload.status is not None:
+                    issue["status"] = payload.status.value
 
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Issue not found"
-    )
+                return issue
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Issue not found"
+        )
+
+    return update_issues(apply_update)
 
 
 @router.delete("/{issue_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_issue(issue_id: str):
+def delete_issue(issue_id: str, current_user=Depends(require_admin)):
     """Delete an issue by ID."""
-    issues = load_data()
 
-    for i, issue in enumerate(issues):
-        if issue["id"] == issue_id:
-            issues.pop(i)
-            save_data(issues)
-            return
+    def remove_issue(issues):
+        for i, issue in enumerate(issues):
+            if issue["id"] == issue_id:
+                issues.pop(i)
+                return None
 
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Issue not found"
-    )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Issue not found"
+        )
+
+    update_issues(remove_issue)
